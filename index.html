@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <link rel="stylesheet" href="css/leaflet.css">
+        <link rel="stylesheet" href="css/L.Control.Layers.Tree.css">
+        <link rel="stylesheet" href="css/qgis2web.css">
+        <link rel="stylesheet" href="css/fontawesome-all.min.css">
+        <link rel="stylesheet" href="css/filter.css">
+<link rel="stylesheet" href="css/nouislider.min.css">
+        <link rel="stylesheet" href="css/leaflet.photon.css">
+        <link rel="stylesheet" href="css/leaflet-measure.css">
+        <style>
+        html, body, #map {
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            margin: 0;
+        }
+        </style>
+        <title></title>
+    </head>
+    <body>
+        <div id="map">
+        </div>
+        <script src="js/qgis2web_expressions.js"></script>
+        <script src="js/leaflet.js"></script>
+        <script src="js/L.Control.Layers.Tree.min.js"></script>
+        <script src="js/leaflet.rotatedMarker.js"></script>
+        <script src="js/leaflet.pattern.js"></script>
+        <script src="js/leaflet-hash.js"></script>
+        <script src="js/Autolinker.min.js"></script>
+        <script src="js/rbush.min.js"></script>
+        <script src="js/labelgun.min.js"></script>
+        <script src="js/labels.js"></script>
+        <script src="js/leaflet.photon.js"></script>
+        <script src="js/leaflet-measure.js"></script>
+        <script src="js/tailDT.js"></script>
+<script src="js/nouislider.min.js"></script>
+<script src="js/wNumb.js"></script>
+        <script src="data/Wawtown_2.js"></script>
+        <script src="data/WaterwaysofWaw_3.js"></script>
+        <script src="data/roadsofWawtown_4.js"></script>
+        <script>
+        var map = L.map('map', {
+            zoomControl:false, maxZoom:28, minZoom:1
+        }).fitBounds([[17.223931330933752,96.54971035250213],[17.60544250021438,96.88290588983085]]);
+        var hash = new L.Hash(map);
+        map.attributionControl.setPrefix('<a href="https://github.com/tomchadwin/qgis2web" target="_blank">qgis2web</a> &middot; <a href="https://leafletjs.com" title="A JS library for interactive maps">Leaflet</a> &middot; <a href="https://qgis.org">QGIS</a>');
+        var autolinker = new Autolinker({truncate: {length: 30, location: 'smart'}});
+        // remove popup's row if "visible-with-data"
+        function removeEmptyRowsFromPopupContent(content, feature) {
+         var tempDiv = document.createElement('div');
+         tempDiv.innerHTML = content;
+         var rows = tempDiv.querySelectorAll('tr');
+         for (var i = 0; i < rows.length; i++) {
+             var td = rows[i].querySelector('td.visible-with-data');
+             var key = td ? td.id : '';
+             if (td && td.classList.contains('visible-with-data') && feature.properties[key] == null) {
+                 rows[i].parentNode.removeChild(rows[i]);
+             }
+         }
+         return tempDiv.innerHTML;
+        }
+        // modify popup if contains media
+        function addClassToPopupIfMedia(content, popup) {
+            var tempDiv = document.createElement('div');
+            tempDiv.innerHTML = content;
+            var imgTd = tempDiv.querySelector('td img');
+            if (imgTd) {
+                var src = imgTd.getAttribute('src');
+                if (/\.(jpg|jpeg|png|gif|bmp|webp|avif)$/i.test(src)) {
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp3|wav|ogg|aac)$/i.test(src)) {
+                    var audio = document.createElement('audio');
+                    audio.controls = true;
+                    audio.src = src;
+                    imgTd.parentNode.replaceChild(audio, imgTd);
+                    popup._contentNode.classList.add('media');
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else if (/\.(mp4|webm|ogg|mov)$/i.test(src)) {
+                    var video = document.createElement('video');
+                    video.controls = true;
+                    video.src = src;
+                    video.style.width = "400px";
+                    video.style.height = "300px";
+                    video.style.maxHeight = "60vh";
+                    video.style.maxWidth = "60vw";
+                    imgTd.parentNode.replaceChild(video, imgTd);
+                    popup._contentNode.classList.add('media');
+                    // Aggiorna il popup quando il video carica i metadati
+                    video.addEventListener('loadedmetadata', function() {
+                        popup.update();
+                    });
+                    setTimeout(function() {
+                        popup.setContent(tempDiv.innerHTML);
+                        popup.update();
+                    }, 10);
+                } else {
+                    popup._contentNode.classList.remove('media');
+                }
+            } else {
+                popup._contentNode.classList.remove('media');
+            }
+        }
+        var zoomControl = L.control.zoom({
+            position: 'topleft'
+        }).addTo(map);
+        var measureControl = new L.Control.Measure({
+            position: 'topleft',
+            primaryLengthUnit: 'meters',
+            secondaryLengthUnit: 'kilometers',
+            primaryAreaUnit: 'sqmeters',
+            secondaryAreaUnit: 'hectares'
+        });
+        measureControl.addTo(map);
+        document.getElementsByClassName('leaflet-control-measure-toggle')[0].innerHTML = '';
+        document.getElementsByClassName('leaflet-control-measure-toggle')[0].className += ' fas fa-ruler';
+        var bounds_group = new L.featureGroup([]);
+        function setBounds() {
+        }
+        map.createPane('pane_OSMStandard_0');
+        map.getPane('pane_OSMStandard_0').style.zIndex = 400;
+        var layer_OSMStandard_0 = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            pane: 'pane_OSMStandard_0',
+            opacity: 1.0,
+            attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors, CC-BY-SA</a>',
+            minZoom: 1,
+            maxZoom: 28,
+            minNativeZoom: 0,
+            maxNativeZoom: 19
+        });
+        layer_OSMStandard_0;
+        map.addLayer(layer_OSMStandard_0);
+        map.createPane('pane_GoogleSatellite_1');
+        map.getPane('pane_GoogleSatellite_1').style.zIndex = 401;
+        var layer_GoogleSatellite_1 = L.tileLayer('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+            pane: 'pane_GoogleSatellite_1',
+            opacity: 1.0,
+            attribution: '<a href="https://www.google.at/permissions/geoguidelines/attr-guide.html">Map data ©2015 Google</a>',
+            minZoom: 1,
+            maxZoom: 28,
+            minNativeZoom: 0,
+            maxNativeZoom: 20
+        });
+        layer_GoogleSatellite_1;
+        map.addLayer(layer_GoogleSatellite_1);
+        function pop_Wawtown_2(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['ST'] !== null ? autolinker.link(String(feature.properties['ST']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['ST_PCODE'] !== null ? autolinker.link(String(feature.properties['ST_PCODE']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['DT'] !== null ? autolinker.link(String(feature.properties['DT']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['DT_PCODE'] !== null ? autolinker.link(String(feature.properties['DT_PCODE']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['TS'] !== null ? autolinker.link(String(feature.properties['TS']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['TS_PCODE'] !== null ? autolinker.link(String(feature.properties['TS_PCODE']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['VT'] !== null ? autolinker.link(String(feature.properties['VT']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['VT_PCODE'] !== null ? autolinker.link(String(feature.properties['VT_PCODE']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['VT_MMR'] !== null ? autolinker.link(String(feature.properties['VT_MMR']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['SELF_ADMIN'] !== null ? autolinker.link(String(feature.properties['SELF_ADMIN']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['SUB_TS'] !== null ? autolinker.link(String(feature.properties['SUB_TS']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Remark'] !== null ? autolinker.link(String(feature.properties['Remark']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['Pcode_V'] !== null ? autolinker.link(String(feature.properties['Pcode_V']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Wawtown_2_0() {
+            return {
+                pane: 'pane_Wawtown_2',
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(114,155,111,1.0)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_Wawtown_2');
+        map.getPane('pane_Wawtown_2').style.zIndex = 402;
+        map.getPane('pane_Wawtown_2').style['mix-blend-mode'] = 'normal';
+        var layer_Wawtown_2 = new L.geoJson(json_Wawtown_2, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Wawtown_2',
+            layerName: 'layer_Wawtown_2',
+            pane: 'pane_Wawtown_2',
+            onEachFeature: pop_Wawtown_2,
+            style: style_Wawtown_2_0,
+        });
+        bounds_group.addLayer(layer_Wawtown_2);
+        map.addLayer(layer_Wawtown_2);
+        function pop_WaterwaysofWaw_3(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['osm_id'] !== null ? autolinker.link(String(feature.properties['osm_id']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['osm_type'] !== null ? autolinker.link(String(feature.properties['osm_type']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['uid'] !== null ? autolinker.link(String(feature.properties['uid']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['user'] !== null ? autolinker.link(String(feature.properties['user']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['timestamp'] !== null ? autolinker.link(String(feature.properties['timestamp']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['waterway'] !== null ? autolinker.link(String(feature.properties['waterway']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['name'] !== null ? autolinker.link(String(feature.properties['name']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_WaterwaysofWaw_3_0() {
+            return {
+                pane: 'pane_WaterwaysofWaw_3',
+                opacity: 1,
+                color: 'rgba(54,80,229,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 3.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+        }
+        map.createPane('pane_WaterwaysofWaw_3');
+        map.getPane('pane_WaterwaysofWaw_3').style.zIndex = 403;
+        map.getPane('pane_WaterwaysofWaw_3').style['mix-blend-mode'] = 'normal';
+        var layer_WaterwaysofWaw_3 = new L.geoJson(json_WaterwaysofWaw_3, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_WaterwaysofWaw_3',
+            layerName: 'layer_WaterwaysofWaw_3',
+            pane: 'pane_WaterwaysofWaw_3',
+            onEachFeature: pop_WaterwaysofWaw_3,
+            style: style_WaterwaysofWaw_3_0,
+        });
+        bounds_group.addLayer(layer_WaterwaysofWaw_3);
+        map.addLayer(layer_WaterwaysofWaw_3);
+        function pop_roadsofWawtown_4(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['osm_id'] !== null ? autolinker.link(String(feature.properties['osm_id']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['osm_type'] !== null ? autolinker.link(String(feature.properties['osm_type']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['uid'] !== null ? autolinker.link(String(feature.properties['uid']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['user'] !== null ? autolinker.link(String(feature.properties['user']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['timestamp'] !== null ? autolinker.link(String(feature.properties['timestamp']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['smoothness'] !== null ? autolinker.link(String(feature.properties['smoothness']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['railway'] !== null ? autolinker.link(String(feature.properties['railway']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['layer'] !== null ? autolinker.link(String(feature.properties['layer']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['highway'] !== null ? autolinker.link(String(feature.properties['highway']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['bridge'] !== null ? autolinker.link(String(feature.properties['bridge']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['width'] !== null ? autolinker.link(String(feature.properties['width']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['tunnel'] !== null ? autolinker.link(String(feature.properties['tunnel']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['name'] !== null ? autolinker.link(String(feature.properties['name']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['oneway'] !== null ? autolinker.link(String(feature.properties['oneway']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['surface'] !== null ? autolinker.link(String(feature.properties['surface']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_roadsofWawtown_4_0() {
+            return {
+                pane: 'pane_roadsofWawtown_4',
+                opacity: 1,
+                color: 'rgba(227,26,28,1.0)',
+                dashArray: '',
+                lineCap: 'square',
+                lineJoin: 'bevel',
+                weight: 3.0,
+                fillOpacity: 0,
+                interactive: true,
+            }
+        }
+        map.createPane('pane_roadsofWawtown_4');
+        map.getPane('pane_roadsofWawtown_4').style.zIndex = 404;
+        map.getPane('pane_roadsofWawtown_4').style['mix-blend-mode'] = 'normal';
+        var layer_roadsofWawtown_4 = new L.geoJson(json_roadsofWawtown_4, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_roadsofWawtown_4',
+            layerName: 'layer_roadsofWawtown_4',
+            pane: 'pane_roadsofWawtown_4',
+            onEachFeature: pop_roadsofWawtown_4,
+            style: style_roadsofWawtown_4_0,
+        });
+        bounds_group.addLayer(layer_roadsofWawtown_4);
+        map.addLayer(layer_roadsofWawtown_4);
+        var overlaysTree = [
+            {label: '<img src="legend/roadsofWawtown_4.png" /> roads of Waw town', layer: layer_roadsofWawtown_4},
+            {label: '<img src="legend/WaterwaysofWaw_3.png" /> Waterways of Waw', layer: layer_WaterwaysofWaw_3},
+            {label: '<img src="legend/Wawtown_2.png" /> Waw town', layer: layer_Wawtown_2},
+            {label: "Google Satellite", layer: layer_GoogleSatellite_1},
+            {label: "OSM Standard", layer: layer_OSMStandard_0},]
+        var lay = L.control.layers.tree(null, overlaysTree,{
+            //namedToggle: true,
+            //selectorBack: false,
+            //closedSymbol: '&#8862; &#x1f5c0;',
+            //openedSymbol: '&#8863; &#x1f5c1;',
+            //collapseAll: 'Collapse all',
+            //expandAll: 'Expand all',
+            collapsed: false, 
+        });
+        lay.addTo(map);
+		document.addEventListener("DOMContentLoaded", function() {
+            // set new Layers List height which considers toggle icon
+            function newLayersListHeight() {
+                var layerScrollbarElement = document.querySelector('.leaflet-control-layers-scrollbar');
+                if (layerScrollbarElement) {
+                    var layersListElement = document.querySelector('.leaflet-control-layers-list');
+                    var originalHeight = layersListElement.style.height 
+                        || window.getComputedStyle(layersListElement).height;
+                    var newHeight = parseFloat(originalHeight) - 50;
+                    layersListElement.style.height = newHeight + 'px';
+                }
+            }
+            var isLayersListExpanded = true;
+            var controlLayersElement = document.querySelector('.leaflet-control-layers');
+            var toggleLayerControl = document.querySelector('.leaflet-control-layers-toggle');
+            // toggle Collapsed/Expanded and apply new Layers List height
+            toggleLayerControl.addEventListener('click', function() {
+                if (isLayersListExpanded) {
+                    controlLayersElement.classList.remove('leaflet-control-layers-expanded');
+                } else {
+                    controlLayersElement.classList.add('leaflet-control-layers-expanded');
+                }
+                isLayersListExpanded = !isLayersListExpanded;
+                newLayersListHeight()
+            });	
+			// apply new Layers List height if toggle layerstree
+			if (controlLayersElement) {
+				controlLayersElement.addEventListener('click', function(event) {
+					var toggleLayerHeaderPointer = event.target.closest('.leaflet-layerstree-header-pointer span');
+					if (toggleLayerHeaderPointer) {
+						newLayersListHeight();
+					}
+				});
+			}
+            // Collapsed/Expanded at Start to apply new height
+            setTimeout(function() {
+                toggleLayerControl.click();
+            }, 10);
+            setTimeout(function() {
+                toggleLayerControl.click();
+            }, 10);
+            // Collapsed touch/small screen
+            var isSmallScreen = window.innerWidth < 650;
+            if (isSmallScreen) {
+                setTimeout(function() {
+                    controlLayersElement.classList.remove('leaflet-control-layers-expanded');
+                    isLayersListExpanded = !isLayersListExpanded;
+                }, 500);
+            }  
+        });       
+        setBounds();
+        var mapDiv = document.getElementById('map');
+        var row = document.createElement('div');
+        row.className="row";
+        row.id="all";
+        row.style.height = "100%";
+        var col1 = document.createElement('div');
+        col1.className="col9";
+        col1.id = "mapWindow";
+        col1.style.height = "99%";
+        col1.style.width = "80%";
+        col1.style.display = "inline-block";
+        var col2 = document.createElement('div');
+        col2.className="col3";
+        col2.id = "menu";
+        col2.style.display = "inline-block";
+        mapDiv.parentNode.insertBefore(row, mapDiv);
+        document.getElementById("all").appendChild(col1);
+        document.getElementById("all").appendChild(col2);
+        col1.appendChild(mapDiv)
+        var Filters = {"osm_id": "int","Pcode_V": "real","VT_MMR": "str","bridge": "str","DT": "str","highway": "str","layer": "str","name": "str","waterway": "str","DT_PCODE": "str","osm_type": "str"};
+        function filterFunc() {
+          map.eachLayer(function(lyr){
+          if ("options" in lyr && "dataVar" in lyr["options"]){
+            features = this[lyr["options"]["dataVar"]].features.slice(0);
+            try{
+              for (key in Filters){
+                keyS = key.replace(/[^a-zA-Z0-9_]/g, "")
+                if (Filters[key] == "str" || Filters[key] == "bool"){
+                  var selection = [];
+                  var options = document.getElementById("sel_" + keyS).options
+                  for (var i=0; i < options.length; i++) {
+                    if (options[i].selected) selection.push(options[i].value);
+                  }
+                    try{
+                      if (key in features[0].properties){
+                        for (i = features.length - 1;
+                          i >= 0; --i){
+                          if (selection.indexOf(
+                          features[i].properties[key])<0
+                          && selection.length>0) {
+                          features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                  }
+                }
+                if (Filters[key] == "int"){
+                  sliderVals =  document.getElementById(
+                    "div_" + keyS).noUiSlider.get();
+                  try{
+                    if (key in features[0].properties){
+                    for (i = features.length - 1; i >= 0; --i){
+                      if (parseInt(features[i].properties[key])
+                          < sliderVals[0]
+                          || parseInt(features[i].properties[key])
+                          > sliderVals[1]){
+                            features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                    }
+                  }
+                if (Filters[key] == "real"){
+                  sliderVals =  document.getElementById(
+                    "div_" + keyS).noUiSlider.get();
+                  try{
+                    if (key in features[0].properties){
+                    for (i = features.length - 1; i >= 0; --i){
+                      if (features[i].properties[key]
+                          < sliderVals[0]
+                          || features[i].properties[key]
+                          > sliderVals[1]){
+                            features.splice(i,1);
+                          }
+                        }
+                      }
+                    } catch(err){
+                    }
+                  }
+                if (Filters[key] == "date"
+                  || Filters[key] == "datetime"
+                  || Filters[key] == "time"){
+                  try{
+                    if (key in features[0].properties){
+                      HTMLkey = key.replace(/[&\/\\#,+()$~%.'":*?<>{} ]/g, '');
+                      startdate = document.getElementById("dat_" +
+                        HTMLkey + "_date1").value.replace(" ", "T");
+                      enddate = document.getElementById("dat_" +
+                        HTMLkey + "_date2").value.replace(" ", "T");
+                      for (i = features.length - 1; i >= 0; --i){
+                        if (features[i].properties[key] < startdate
+                          || features[i].properties[key] > enddate){
+                          features.splice(i,1);
+                        }
+                      }
+                    }
+                  } catch(err){
+                  }
+                }
+              }
+            } catch(err){
+            }
+          this[lyr["options"]["layerName"]].clearLayers();
+          this[lyr["options"]["layerName"]].addData(features);
+          }
+          })
+        }
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_osm_id = document.createElement("div");
+            div_osm_id.id = "div_osm_id";
+            div_osm_id.className = "slider";
+            document.getElementById("menu").appendChild(div_osm_id);
+            var lab_osm_id = document.createElement('div');
+            lab_osm_id.innerHTML  = 'osm_id: <span id="val_osm_id"></span>';
+            lab_osm_id.className = 'filterlabel';
+            document.getElementById("menu").appendChild(lab_osm_id);
+            var reset_osm_id = document.createElement('div');
+            reset_osm_id.innerHTML = 'clear filter';
+            reset_osm_id.className = 'filterlabel';
+            lab_osm_id.className = 'filterlabel';
+            reset_osm_id.onclick = function() {
+                sel_osm_id.noUiSlider.reset();
+            };
+            document.getElementById("menu").appendChild(reset_osm_id);
+            var sel_osm_id = document.getElementById('div_osm_id');
+            noUiSlider.create(sel_osm_id, {
+                connect: true,
+                start: [NULL, 1479313755],
+                step: 1,
+                format: wNumb({
+                    decimals: 0,
+                    }),
+                range: {
+                min: NULL,
+                max: 1479313755
+                }
+            });
+            sel_osm_id.noUiSlider.on('update', function (values) {
+            filterVals =[];
+            for (value in values){
+            filterVals.push(parseInt(value))
+            }
+            val_osm_id = document.getElementById('val_osm_id');
+            val_osm_id.innerHTML = values.join(' - ');
+                filterFunc()
+            });
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_Pcode_V = document.createElement("div");
+            div_Pcode_V.id = "div_Pcode_V";
+            div_Pcode_V.className = "slider";
+            document.getElementById("menu").appendChild(div_Pcode_V);
+            var lab_Pcode_V = document.createElement('div');
+            lab_Pcode_V.innerHTML  = 'Pcode_V: <span id="val_Pcode_V"></span>';
+            lab_Pcode_V.className = 'filterlabel';
+            document.getElementById("menu").appendChild(lab_Pcode_V);
+            var reset_Pcode_V = document.createElement('div');
+            reset_Pcode_V.innerHTML = 'clear filter';
+            reset_Pcode_V.className = 'filterlabel';
+            lab_Pcode_V.className = 'filterlabel';
+            reset_Pcode_V.onclick = function() {
+                sel_Pcode_V.noUiSlider.reset();
+            };
+            document.getElementById("menu").appendChild(reset_Pcode_V);
+            var sel_Pcode_V = document.getElementById('div_Pcode_V');
+            noUiSlider.create(sel_Pcode_V, {
+                connect: true,
+                start: [9.4, 9.4],
+                range: {
+                min: 9.4,
+                max: 9.4
+                }
+            });
+            sel_Pcode_V.noUiSlider.on('update', function (values) {
+            val_Pcode_V = document.getElementById('val_Pcode_V');
+            val_Pcode_V.innerHTML = values.join(' - ');
+                filterFunc()
+            });
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_VT_MMR = document.createElement('div');
+            div_VT_MMR.id = "div_VT_MMR";
+            div_VT_MMR.className= "filterselect";
+            document.getElementById("menu").appendChild(div_VT_MMR);
+            sel_VT_MMR = document.createElement('select');
+            sel_VT_MMR.multiple = true;
+            sel_VT_MMR.size = 1;
+            sel_VT_MMR.id = "sel_VT_MMR";
+            var VT_MMR_options_str = "<option value='' unselected></option>";
+            sel_VT_MMR.onchange = function(){filterFunc()};
+            VT_MMR_options_str  += '<option value="NULL">NULL</option>';
+            sel_VT_MMR.innerHTML = VT_MMR_options_str;
+            div_VT_MMR.appendChild(sel_VT_MMR);
+            var lab_VT_MMR = document.createElement('div');
+            lab_VT_MMR.innerHTML = 'VT_MMR';
+            lab_VT_MMR.className = 'filterlabel';
+            div_VT_MMR.appendChild(lab_VT_MMR);
+            var reset_VT_MMR = document.createElement('div');
+            reset_VT_MMR.innerHTML = 'clear filter';
+            reset_VT_MMR.className = 'filterlabel';
+            reset_VT_MMR.onclick = function() {
+                var options = document.getElementById("sel_VT_MMR").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_VT_MMR.appendChild(reset_VT_MMR);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_bridge = document.createElement('div');
+            div_bridge.id = "div_bridge";
+            div_bridge.className= "filterselect";
+            document.getElementById("menu").appendChild(div_bridge);
+            sel_bridge = document.createElement('select');
+            sel_bridge.multiple = true;
+            sel_bridge.size = 2;
+            sel_bridge.id = "sel_bridge";
+            var bridge_options_str = "<option value='' unselected></option>";
+            sel_bridge.onchange = function(){filterFunc()};
+            bridge_options_str  += '<option value="NULL">NULL</option>';
+            bridge_options_str  += '<option value="yes">yes</option>';
+            sel_bridge.innerHTML = bridge_options_str;
+            div_bridge.appendChild(sel_bridge);
+            var lab_bridge = document.createElement('div');
+            lab_bridge.innerHTML = 'bridge';
+            lab_bridge.className = 'filterlabel';
+            div_bridge.appendChild(lab_bridge);
+            var reset_bridge = document.createElement('div');
+            reset_bridge.innerHTML = 'clear filter';
+            reset_bridge.className = 'filterlabel';
+            reset_bridge.onclick = function() {
+                var options = document.getElementById("sel_bridge").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_bridge.appendChild(reset_bridge);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_DT = document.createElement('div');
+            div_DT.id = "div_DT";
+            div_DT.className= "filterselect";
+            document.getElementById("menu").appendChild(div_DT);
+            sel_DT = document.createElement('select');
+            sel_DT.multiple = true;
+            sel_DT.size = 1;
+            sel_DT.id = "sel_DT";
+            var DT_options_str = "<option value='' unselected></option>";
+            sel_DT.onchange = function(){filterFunc()};
+            DT_options_str  += '<option value="Bago">Bago</option>';
+            sel_DT.innerHTML = DT_options_str;
+            div_DT.appendChild(sel_DT);
+            var lab_DT = document.createElement('div');
+            lab_DT.innerHTML = 'DT';
+            lab_DT.className = 'filterlabel';
+            div_DT.appendChild(lab_DT);
+            var reset_DT = document.createElement('div');
+            reset_DT.innerHTML = 'clear filter';
+            reset_DT.className = 'filterlabel';
+            reset_DT.onclick = function() {
+                var options = document.getElementById("sel_DT").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_DT.appendChild(reset_DT);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_highway = document.createElement('div');
+            div_highway.id = "div_highway";
+            div_highway.className= "filterselect";
+            document.getElementById("menu").appendChild(div_highway);
+            sel_highway = document.createElement('select');
+            sel_highway.multiple = true;
+            sel_highway.size = 7;
+            sel_highway.id = "sel_highway";
+            var highway_options_str = "<option value='' unselected></option>";
+            sel_highway.onchange = function(){filterFunc()};
+            highway_options_str  += '<option value="NULL">NULL</option>';
+            highway_options_str  += '<option value="residential">residential</option>';
+            highway_options_str  += '<option value="service">service</option>';
+            highway_options_str  += '<option value="tertiary">tertiary</option>';
+            highway_options_str  += '<option value="track">track</option>';
+            highway_options_str  += '<option value="trunk">trunk</option>';
+            highway_options_str  += '<option value="unclassified">unclassified</option>';
+            sel_highway.innerHTML = highway_options_str;
+            div_highway.appendChild(sel_highway);
+            var lab_highway = document.createElement('div');
+            lab_highway.innerHTML = 'highway';
+            lab_highway.className = 'filterlabel';
+            div_highway.appendChild(lab_highway);
+            var reset_highway = document.createElement('div');
+            reset_highway.innerHTML = 'clear filter';
+            reset_highway.className = 'filterlabel';
+            reset_highway.onclick = function() {
+                var options = document.getElementById("sel_highway").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_highway.appendChild(reset_highway);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_layer = document.createElement('div');
+            div_layer.id = "div_layer";
+            div_layer.className= "filterselect";
+            document.getElementById("menu").appendChild(div_layer);
+            sel_layer = document.createElement('select');
+            sel_layer.multiple = true;
+            sel_layer.size = 2;
+            sel_layer.id = "sel_layer";
+            var layer_options_str = "<option value='' unselected></option>";
+            sel_layer.onchange = function(){filterFunc()};
+            layer_options_str  += '<option value="NULL">NULL</option>';
+            layer_options_str  += '<option value="1">1</option>';
+            sel_layer.innerHTML = layer_options_str;
+            div_layer.appendChild(sel_layer);
+            var lab_layer = document.createElement('div');
+            lab_layer.innerHTML = 'layer';
+            lab_layer.className = 'filterlabel';
+            div_layer.appendChild(lab_layer);
+            var reset_layer = document.createElement('div');
+            reset_layer.innerHTML = 'clear filter';
+            reset_layer.className = 'filterlabel';
+            reset_layer.onclick = function() {
+                var options = document.getElementById("sel_layer").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_layer.appendChild(reset_layer);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_name = document.createElement('div');
+            div_name.id = "div_name";
+            div_name.className= "filterselect";
+            document.getElementById("menu").appendChild(div_name);
+            sel_name = document.createElement('select');
+            sel_name.multiple = true;
+            sel_name.size = 3;
+            sel_name.id = "sel_name";
+            var name_options_str = "<option value='' unselected></option>";
+            sel_name.onchange = function(){filterFunc()};
+            name_options_str  += '<option value="NULL">NULL</option>';
+            name_options_str  += '<option value="ပဲခူး-စစ်တောင်းတူးမြောင်း">ပဲခူး-စစ်တောင်းတူးမြောင်း</option>';
+            name_options_str  += '<option value="မော်လမြိုင်လမ်း">မော်လမြိုင်လမ်း</option>';
+            sel_name.innerHTML = name_options_str;
+            div_name.appendChild(sel_name);
+            var lab_name = document.createElement('div');
+            lab_name.innerHTML = 'name';
+            lab_name.className = 'filterlabel';
+            div_name.appendChild(lab_name);
+            var reset_name = document.createElement('div');
+            reset_name.innerHTML = 'clear filter';
+            reset_name.className = 'filterlabel';
+            reset_name.onclick = function() {
+                var options = document.getElementById("sel_name").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_name.appendChild(reset_name);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_waterway = document.createElement('div');
+            div_waterway.id = "div_waterway";
+            div_waterway.className= "filterselect";
+            document.getElementById("menu").appendChild(div_waterway);
+            sel_waterway = document.createElement('select');
+            sel_waterway.multiple = true;
+            sel_waterway.size = 4;
+            sel_waterway.id = "sel_waterway";
+            var waterway_options_str = "<option value='' unselected></option>";
+            sel_waterway.onchange = function(){filterFunc()};
+            waterway_options_str  += '<option value="NULL">NULL</option>';
+            waterway_options_str  += '<option value="canal">canal</option>';
+            waterway_options_str  += '<option value="river">river</option>';
+            waterway_options_str  += '<option value="stream">stream</option>';
+            sel_waterway.innerHTML = waterway_options_str;
+            div_waterway.appendChild(sel_waterway);
+            var lab_waterway = document.createElement('div');
+            lab_waterway.innerHTML = 'waterway';
+            lab_waterway.className = 'filterlabel';
+            div_waterway.appendChild(lab_waterway);
+            var reset_waterway = document.createElement('div');
+            reset_waterway.innerHTML = 'clear filter';
+            reset_waterway.className = 'filterlabel';
+            reset_waterway.onclick = function() {
+                var options = document.getElementById("sel_waterway").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_waterway.appendChild(reset_waterway);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_DT_PCODE = document.createElement('div');
+            div_DT_PCODE.id = "div_DT_PCODE";
+            div_DT_PCODE.className= "filterselect";
+            document.getElementById("menu").appendChild(div_DT_PCODE);
+            sel_DT_PCODE = document.createElement('select');
+            sel_DT_PCODE.multiple = true;
+            sel_DT_PCODE.size = 1;
+            sel_DT_PCODE.id = "sel_DT_PCODE";
+            var DT_PCODE_options_str = "<option value='' unselected></option>";
+            sel_DT_PCODE.onchange = function(){filterFunc()};
+            DT_PCODE_options_str  += '<option value="MMR007D001">MMR007D001</option>';
+            sel_DT_PCODE.innerHTML = DT_PCODE_options_str;
+            div_DT_PCODE.appendChild(sel_DT_PCODE);
+            var lab_DT_PCODE = document.createElement('div');
+            lab_DT_PCODE.innerHTML = 'DT_PCODE';
+            lab_DT_PCODE.className = 'filterlabel';
+            div_DT_PCODE.appendChild(lab_DT_PCODE);
+            var reset_DT_PCODE = document.createElement('div');
+            reset_DT_PCODE.innerHTML = 'clear filter';
+            reset_DT_PCODE.className = 'filterlabel';
+            reset_DT_PCODE.onclick = function() {
+                var options = document.getElementById("sel_DT_PCODE").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_DT_PCODE.appendChild(reset_DT_PCODE);
+            document.getElementById("menu").appendChild(
+                document.createElement("div"));
+            var div_osm_type = document.createElement('div');
+            div_osm_type.id = "div_osm_type";
+            div_osm_type.className= "filterselect";
+            document.getElementById("menu").appendChild(div_osm_type);
+            sel_osm_type = document.createElement('select');
+            sel_osm_type.multiple = true;
+            sel_osm_type.size = 10;
+            sel_osm_type.id = "sel_osm_type";
+            var osm_type_options_str = "<option value='' unselected></option>";
+            sel_osm_type.onchange = function(){filterFunc()};
+            osm_type_options_str  += '<option value="highway, residential">highway, residential</option>';
+            osm_type_options_str  += '<option value="highway, secondary">highway, secondary</option>';
+            osm_type_options_str  += '<option value="highway, service">highway, service</option>';
+            osm_type_options_str  += '<option value="highway, unclassified">highway, unclassified</option>';
+            osm_type_options_str  += '<option value="highway,service">highway,service</option>';
+            osm_type_options_str  += '<option value="waterway cannal">waterway cannal</option>';
+            osm_type_options_str  += '<option value="waterway, cannal">waterway, cannal</option>';
+            osm_type_options_str  += '<option value="waterway, stream">waterway, stream</option>';
+            osm_type_options_str  += '<option value="waterway,stream">waterway,stream</option>';
+            osm_type_options_str  += '<option value="ways_line">ways_line</option>';
+            sel_osm_type.innerHTML = osm_type_options_str;
+            div_osm_type.appendChild(sel_osm_type);
+            var lab_osm_type = document.createElement('div');
+            lab_osm_type.innerHTML = 'osm_type';
+            lab_osm_type.className = 'filterlabel';
+            div_osm_type.appendChild(lab_osm_type);
+            var reset_osm_type = document.createElement('div');
+            reset_osm_type.innerHTML = 'clear filter';
+            reset_osm_type.className = 'filterlabel';
+            reset_osm_type.onclick = function() {
+                var options = document.getElementById("sel_osm_type").options;
+                for (var i=0; i < options.length; i++) {
+                    options[i].selected = false;
+                }
+                filterFunc();
+            };
+            div_osm_type.appendChild(reset_osm_type);
+        </script>        
+    </body>
+</html>
